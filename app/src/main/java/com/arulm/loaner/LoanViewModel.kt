@@ -20,6 +20,12 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
     var darkMode by mutableStateOf(prefs.getBoolean("darkMode", false)); private set
     var biometricEnabled by mutableStateOf(hasPin() && prefs.getBoolean("biometricEnabled", false)); private set
     var updateDownloadProgress by mutableStateOf<Int?>(null)
+    val accountSync = AccountSync(application) { accountData, accountChanged ->
+        data = accountData ?: repository.load()
+        if (accountChanged) screen = Screen.Dashboard
+        val details = screen as? Screen.LoanDetails
+        if (details != null && data.loans.none { it.id == details.id }) screen = Screen.Loans
+    }
 
     fun saveLender(lender: Lender) {
         val list = data.lenders.toMutableList()
@@ -53,6 +59,14 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportJson(): String = data.toJson().toString(2)
     fun importJson(text: String) { update(appDataFromJson(text)); message = "Backup imported" }
+    fun importLocalIntoAccount() {
+        if (accountSync.email == null || !accountSync.ready) return
+        update(repository.load())
+    }
+    fun restoreSyncRecovery() {
+        val json = accountSync.recoveryJson()
+        if (json == null) message = "No conflict recovery copy is available" else importJson(json)
+    }
 
     fun hasPin(): Boolean = prefs.contains("pinHash")
     fun verifyPin(pin: String): Boolean = hash(pin) == prefs.getString("pinHash", null).also { if (hash(pin) == it) unlocked = true }
@@ -71,7 +85,15 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun unlockWithBiometric() { if (biometricEnabled) unlocked = true }
 
-    private fun update(newData: AppData) { data = newData; repository.save(newData) }
+    private fun update(newData: AppData) {
+        try {
+            if (accountSync.email != null) accountSync.save(newData) else repository.save(newData)
+            data = newData
+        } catch (failure: Exception) {
+            message = "Could not save changes: ${failure.localizedMessage}"
+        }
+    }
+    override fun onCleared() { accountSync.close(); super.onCleared() }
     private fun hash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 

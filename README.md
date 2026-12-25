@@ -44,5 +44,7 @@ Then run `./gradlew test assembleRelease`. Keep the keystore safe: Android updat
 
 ## Privacy
 
-All loan data remains in the app's private on-device storage unless you explicitly export a backup. The optional PIN hash is stored separately and is never included in backups.
+Firebase email/password account sync is available when configured. See [FIREBASE_SETUP.md](FIREBASE_SETUP.md) for project setup, migration, conflict recovery, rules, tests, and the storage/security model. `google-services.json` is deliberately excluded from Git.
+
+Local-only loans remain on the device unless exported or explicitly imported into a signed-in account. Account loans are sent to your configured Firestore project. The optional PIN hash is stored separately and is never included in sync or backups.
 

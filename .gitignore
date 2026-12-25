@@ -1,10 +1,17 @@
 .gradle/
+.kotlin/
 .idea/
 local.properties
 *.iml
 build/
 app/build/
 .env
+google-services.json
+**/google-services.json
+.firebase/
+*-debug.log
+node_modules/
+.pnpm-store/
 *.jks
 *.keystore
 keystore.properties

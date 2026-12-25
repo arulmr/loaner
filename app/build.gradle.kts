@@ -6,6 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.arulm.loaner"
     compileSdk = 36
@@ -14,8 +18,8 @@ android {
         applicationId = "com.arulm.loaner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.10"
+        versionCode = 13
+        versionName = "3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -23,6 +27,9 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField("boolean", "FIREBASE_EMULATORS", (providers.gradleProperty("firebaseEmulators").orNull == "true").toString())
     }
 
     compileOptions {
@@ -47,6 +54,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("firebaseEmulators").orNull == "true") applicationIdSuffix = ".emulator"
+        }
         release {
             isMinifyEnabled = false
             if (signingPropertiesFile.exists()) signingConfig = signingConfigs.getByName("release")
@@ -56,6 +66,9 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.fragment:fragment:1.8.9")

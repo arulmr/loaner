@@ -552,6 +552,7 @@ private fun SettingsScreen(
 ) {
     var pinDialog by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { AccountPanel(vm) }
         item { Text("Appearance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { SettingsCard(if (vm.darkMode) Icons.Default.DarkMode else Icons.Default.LightMode, if (vm.darkMode) "Dark mode" else "Light mode", "Tap to switch the app theme") { vm.updateDarkMode(!vm.darkMode) } }
         item { Text("Security", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
