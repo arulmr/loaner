@@ -14,36 +14,30 @@ fun AccountPanel(vm: LoanViewModel) {
     val sync = vm.accountSync
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var create by remember { mutableStateOf(false) }
-    var confirmPassword by remember { mutableStateOf("") }
     var validation by remember { mutableStateOf<String?>(null) }
     var action by remember { mutableStateOf<String?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Account & sync", style = MaterialTheme.typography.titleLarge)
             Text(sync.status, style = MaterialTheme.typography.bodyMedium)
+            sync.lastSyncedAt?.let { Text("Last synced: ${it.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss"))}", style = MaterialTheme.typography.bodySmall) }
             if (!sync.configured) {
                 Text("Cloud sync is unavailable in this build. Your local loans and backups remain available.")
             } else if (sync.email == null) {
-                Text("Sign in on your other devices with the same account to sync loans. Different accounts keep separate data. PIN and biometric settings stay on this device.", style = MaterialTheme.typography.bodySmall)
+                Text("Sign in with the account you created in Firebase Console. Use the same email and password on your other devices to sync loans. PIN and biometric settings stay on this device.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(email, { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, enabled = !sync.busy, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true, enabled = !sync.busy, modifier = Modifier.fillMaxWidth())
-                if (create) OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Confirm password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !sync.busy, modifier = Modifier.fillMaxWidth())
                 validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(onClick = {
                     validation = when {
                         email.isBlank() || password.isBlank() -> "Enter email and password"
-                        create && password.length < 8 -> "Use at least 8 characters"
-                        create && password != confirmPassword -> "Passwords do not match"
                         else -> null
                     }
                     if (validation == null) {
-                        sync.signIn(email, password, create)
+                        sync.signIn(email, password)
                         password = ""
-                        confirmPassword = ""
                     }
-                }, enabled = !sync.busy, modifier = Modifier.fillMaxWidth()) { Text(if (create) "Create account" else "Sign in") }
-                TextButton(onClick = { create = !create; validation = null }, enabled = !sync.busy) { Text(if (create) "Already have an account? Sign in" else "Create a new account") }
+                }, enabled = !sync.busy, modifier = Modifier.fillMaxWidth()) { Text("Sign in") }
                 TextButton(onClick = {
                     if (email.isBlank()) validation = "Enter your email first" else sync.resetPassword(email)
                 }, enabled = !sync.busy) { Text("Reset password") }
@@ -55,7 +49,7 @@ fun AccountPanel(vm: LoanViewModel) {
                     OutlinedButton(onClick = { action = "cloud" }, enabled = sync.ready) { Text("Use cloud copy") }
                     OutlinedButton(onClick = { action = "device" }, enabled = sync.ready) { Text("Use this device's copy") }
                 }
-                OutlinedButton(onClick = { sync.retry() }) { Text("Retry sync") }
+                OutlinedButton(onClick = { sync.retry() }) { Text("Sync now / retry") }
                 TextButton(onClick = { action = "local" }, enabled = sync.ready && !sync.conflict) { Text("Import original local loans into account") }
                 TextButton(onClick = { action = "recovery" }) { Text("Restore last conflict recovery copy") }
                 TextButton(onClick = { action = "signout" }) { Text("Sign out") }

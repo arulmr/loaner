@@ -165,6 +165,24 @@ private fun DashboardScreen(vm: LoanViewModel) {
             Text("A current snapshot across all lenders", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
+            val sync = vm.accountSync
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { vm.screen = Screen.Settings },
+                colors = CardDefaults.cardColors(containerColor = if (sync.conflict) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(if (sync.email == null) Icons.Default.CloudOff else Icons.Default.CloudSync, null)
+                    Column(Modifier.weight(1f)) {
+                        Text("Sync status", style = MaterialTheme.typography.labelLarge)
+                        Text(sync.status, style = MaterialTheme.typography.bodyMedium)
+                        sync.email?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        sync.lastSyncedAt?.let { Text("Last synced: ${it.format(DateTimeFormatter.ofPattern("dd MMM, HH:mm:ss"))}", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Icon(Icons.Default.ChevronRight, "Account and sync settings")
+                }
+            }
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { NullableDropdown("Lender type", lenderType, LenderType.entries, { it.label }) { lenderType = it; lenderId = null } }
                 Box(Modifier.weight(1f)) {

@@ -4,7 +4,7 @@
 
 1. Create a Firebase project owned by you. Register an Android app with package `com.arulm.loaner`.
 2. Download `google-services.json` from Firebase and place it in `app/google-services.json`. Both root and nested copies of this filename are ignored by Git. Never add a service-account private key to the Android app or repository.
-3. Enable **Authentication → Email/Password**. Configure password policy and email templates as desired.
+3. Enable **Authentication → Email/Password**. In **Authentication → Users → Add user**, create the email/password account you will use on your devices. Configure password policy and email templates as desired. The Android app offers sign-in only; it never creates accounts.
 4. Create a **Cloud Firestore** database in production mode. Select a region suitable for your family before creation.
 5. Deploy the checked-in rules before using sync:
 
@@ -20,7 +20,8 @@ The Google Services plugin applies only when `app/google-services.json` exists. 
 
 ## Using sync
 
-- Open **Settings → Account & sync** to create an email/password account, sign in, or request a password reset.
+- Create your account in Firebase Console, then open **Settings → Account & sync** to sign in or request a password reset. Account creation is not exposed or called by the Android app.
+- Sync status appears on the dashboard and in Settings, with the last successful server-sync time. **Sync now / retry** reconnects when needed. Pending local changes, connection issues, and conflicts are displayed explicitly.
 - Devices using the same account synchronize the same lenders, loans, closures, and renewal history. Different accounts are isolated. There is no family invitation/role system in this version.
 - Original local-only data is kept separately. After sign-in, account data is shown. To migrate the original data, explicitly choose **Import original local loans into account** and confirm. This replaces the account dataset; export both datasets first if you want to retain both. Automatic merging is not performed.
 - Sign-out returns to the original local-only data. Account caches and unsynced changes remain private on the device and are loaded when that account signs in again.

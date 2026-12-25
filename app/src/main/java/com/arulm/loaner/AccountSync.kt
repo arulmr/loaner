@@ -24,6 +24,7 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
     var busy by mutableStateOf(false); private set
     var conflict by mutableStateOf(false); private set
     var ready by mutableStateOf(false); private set
+    var lastSyncedAt by mutableStateOf<java.time.LocalDateTime?>(null); private set
     private var uid: String? = null
     private var state = SyncState()
     private var registration: ListenerRegistration? = null
@@ -41,12 +42,12 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
         auth?.addAuthStateListener(authListener)
     }
 
-    fun signIn(email: String, password: String, create: Boolean) {
+    fun signIn(email: String, password: String) {
         val service = auth ?: return
         if (busy) return
         busy = true
-        status = if (create) "Creating account…" else "Signing in…"
-        val task = if (create) service.createUserWithEmailAndPassword(email.trim(), password) else service.signInWithEmailAndPassword(email.trim(), password)
+        status = "Signing in…"
+        val task = service.signInWithEmailAndPassword(email.trim(), password)
         task.addOnCompleteListener {
             busy = false
             if (!it.isSuccessful) status = "Account request failed: ${it.exception?.localizedMessage ?: "Try again"}"
@@ -74,6 +75,7 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
         uploading = false
         conflict = false
         ready = false
+        lastSyncedAt = null
         remote = null
         cacheReadable = true
         if (newUid == null) {
@@ -100,7 +102,13 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
         registration = document(account).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (uid != account || session != startedSession) return@addSnapshotListener
             if (error != null) { ready = false; status = "Sync unavailable: ${error.localizedMessage}"; return@addSnapshotListener }
-            if (snapshot == null || snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites()) return@addSnapshotListener
+            if (snapshot == null) return@addSnapshotListener
+            if (snapshot.metadata.isFromCache) {
+                ready = false
+                if (!conflict) status = if (state.dirty) "Waiting for connection · local changes pending" else "Waiting for connection · showing saved account data"
+                return@addSnapshotListener
+            }
+            if (snapshot.metadata.hasPendingWrites()) return@addSnapshotListener
             if (uploading) return@addSnapshotListener
             try {
                 val cloud = if (snapshot.exists()) SyncState(
@@ -113,7 +121,7 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
                     SyncDecision.CONFLICT -> { conflict = true; status = "Changes on another device conflict with local edits" }
                     SyncDecision.UPLOAD_LOCAL -> upload()
                     SyncDecision.APPLY_REMOTE -> acceptRemote(cloud)
-                    SyncDecision.UNCHANGED -> { conflict = false; status = "Up to date" }
+                    SyncDecision.UNCHANGED -> { conflict = false; status = "Up to date"; lastSyncedAt = java.time.LocalDateTime.now() }
                 }
             } catch (failure: Exception) { ready = false; status = "Could not read cloud data: ${failure.localizedMessage}" }
         }
@@ -165,6 +173,7 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
         state = cloud
         conflict = false
         status = "Up to date"
+        lastSyncedAt = java.time.LocalDateTime.now()
         onData(cloud.data, false)
     }
 
