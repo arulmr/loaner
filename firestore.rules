@@ -2,8 +2,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId}/loaner/workspace {
+      function approvedUser() {
+        return request.auth != null && request.auth.uid in [
+          // Enter approved Firebase Authentication UIDs as quoted strings here.
+          // Example: 'your-firebase-uid', 'another-approved-uid'
+          // Empty by default: nobody can sync until you add a UID and deploy.
+          /* APPROVED_UIDS */
+        ];
+      }
       function owner() {
-        return request.auth != null && request.auth.uid == userId;
+        return approvedUser() && request.auth.uid == userId;
       }
       function valid() {
         return request.resource.data.keys().hasOnly(['payload', 'revision', 'updatedAt'])

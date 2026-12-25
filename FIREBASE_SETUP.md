@@ -6,7 +6,19 @@
 2. Download `google-services.json` from Firebase and place it in `app/google-services.json`. Both root and nested copies of this filename are ignored by Git. Never add a service-account private key to the Android app or repository.
 3. Enable **Authentication → Email/Password**. In **Authentication → Users → Add user**, create the email/password account you will use on your devices. Configure password policy and email templates as desired. The Android app offers sign-in only; it never creates accounts.
 4. Create a **Cloud Firestore** database in production mode. Select a region suitable for your family before creation.
-5. Deploy the checked-in rules before using sync:
+5. In **Authentication → Users**, open your account and copy its **User UID** (not its email). Open `firestore.rules`, find `approvedUser()`, and enter that UID in its allowlist:
+
+   ```javascript
+   function approvedUser() {
+     return request.auth != null && request.auth.uid in [
+       'PASTE_YOUR_FIREBASE_USER_UID_HERE'
+     ];
+   }
+   ```
+
+   Additional quoted UIDs can be separated by commas. The checked-in list starts empty and denies all sync until configured. Approved accounts still cannot access each other's workspaces; use the same account on your devices to share data. Keep the ownership check and validation rules unchanged.
+
+6. Deploy the rules after editing the allowlist:
 
    ```powershell
    pnpm install
@@ -14,7 +26,9 @@
    pnpm exec firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
    ```
 
-6. Build with `./gradlew test assembleRelease`. Keep the existing release signing key for updates.
+   Alternatively, paste the complete updated `firestore.rules` into **Firestore Database → Rules** and click **Publish**. An edit on your computer alone does not change server permissions. Deploy/publish again whenever you add or remove a UID. Removing approval blocks future cloud access but does not erase data already cached on a device.
+
+7. Build with `./gradlew test assembleRelease`. Keep the existing release signing key for updates.
 
 The Google Services plugin applies only when `app/google-services.json` exists. Without it, the app builds and works locally; Settings reports that cloud sync is unavailable. Do not publish a cloud-enabled release until the real configuration and rules are installed and tested on your project. Version 3.0 is prepared for this feature; no live project is configured by this change alone.
 
@@ -30,6 +44,8 @@ The Google Services plugin applies only when `app/google-services.json` exists. 
 - JSON import and loan deletion synchronize as account dataset changes. PIN hashes, biometrics, passwords, and appearance settings are never included in the cloud payload or JSON exports.
 
 ## Storage and security model
+
+Sync additionally requires explicit UID approval in `approvedUser()` in `firestore.rules`. Being signed in or owning a document path alone does not grant access. This allowlist controls Firestore access; it does not itself prevent Firebase Authentication sign-in or registration through other clients.
 
 Data is stored in `/users/{uid}/loaner/workspace` as a JSON string with a monotonic revision and server timestamp. One atomic document keeps lender references and renewal/closure history consistent. A transaction compares the previously read revision before replacing the document. This prevents silent whole-dataset overwrites across devices, at the cost of requiring conflict resolution even for edits to different loans.
 
