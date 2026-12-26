@@ -589,6 +589,7 @@ private fun SettingsScreen(
             }
         }
         item { Text("Data", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { AccountDataTools(vm) }
         item { SettingsCard(Icons.Default.Upload, "Export backup", "Save lenders, loans, closures, and renewals as JSON") { onExport() } }
         item { SettingsCard(Icons.Default.Download, "Import backup", "Replace current data from a Loaner JSON backup") { onImport() } }
         item { Text("About", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }

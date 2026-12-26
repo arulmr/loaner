@@ -35,7 +35,7 @@ The Google Services plugin applies only when `app/google-services.json` exists. 
 ## Using sync
 
 - Create your account in Firebase Console, then open **Settings → Account & sync** to sign in or request a password reset. Account creation is not exposed or called by the Android app.
-- Sync status appears on the dashboard and in Settings, with the last successful server-sync time. **Sync now / retry** reconnects when needed. Pending local changes, connection issues, and conflicts are displayed explicitly.
+- Sync status appears on the dashboard and in Settings, with the last successful server-sync time. The compact **Accounts & sync** card shows status, last sync, **Sync now**, and **Sign out** (or **Sign in** when signed out). Pending local changes, connection issues, and conflicts are displayed explicitly. Migration and recovery actions are under **Data → Account data tools**.
 - Devices using the same account synchronize the same lenders, loans, closures, and renewal history. Different accounts are isolated. There is no family invitation/role system in this version.
 - Original local-only data is kept separately. After sign-in, account data is shown. To migrate the original data, explicitly choose **Import original local loans into account** and confirm. This replaces the account dataset; export both datasets first if you want to retain both. Automatic merging is not performed.
 - Sign-out returns to the original local-only data. Account caches and unsynced changes remain private on the device and are loaded when that account signs in again.
