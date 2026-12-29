@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId}/loaner/workspace {
+    match /users/{userId}/loaner/{workspaceId} {
       function approvedUser() {
         return request.auth != null && request.auth.uid in [
           // Enter approved Firebase Authentication UIDs as quoted strings here.
@@ -11,7 +11,8 @@ service cloud.firestore {
         ];
       }
       function owner() {
-        return approvedUser() && request.auth.uid == userId;
+        return approvedUser() && request.auth.uid == userId
+          && workspaceId in ['workspace', 'personalWorkspace'];
       }
       function valid() {
         return request.resource.data.keys().hasOnly(['payload', 'revision', 'updatedAt'])

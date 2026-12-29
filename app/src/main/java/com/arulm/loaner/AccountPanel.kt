@@ -30,6 +30,10 @@ fun AccountPanel(vm: LoanViewModel) {
                 Icon(Icons.Default.CloudSync, null, tint = MaterialTheme.colorScheme.primary)
                 Text("Accounts & sync", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sync gold loans on this device", modifier = Modifier.weight(1f))
+                Switch(sync.syncEnabled, { sync.updateSyncEnabled(it) })
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Sync status", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(sync.status, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (sync.conflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
@@ -41,7 +45,7 @@ fun AccountPanel(vm: LoanViewModel) {
                 Text(sync.lastSyncedAt?.format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss")) ?: "Never", style = MaterialTheme.typography.bodyLarge)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { sync.retry() }, enabled = sync.configured && sync.email != null && !sync.busy, modifier = Modifier.weight(1f)) {
+                Button(onClick = { sync.retry() }, enabled = sync.configured && sync.syncEnabled && sync.email != null && !sync.busy, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Sync, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Sync now")
@@ -102,7 +106,7 @@ fun AccountDataTools(vm: LoanViewModel) {
         Column(Modifier.padding(12.dp)) {
             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide account data tools" else "Account data tools") }
             if (expanded) {
-                TextButton(onClick = { action = "local" }, enabled = sync.ready && !sync.conflict) { Text("Import original local loans") }
+                TextButton(onClick = { action = "local" }, enabled = sync.syncEnabled && sync.ready && !sync.conflict) { Text("Import original local loans") }
                 TextButton(onClick = { action = "recovery" }) { Text("Restore conflict recovery copy") }
             }
         }

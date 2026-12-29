@@ -15,16 +15,39 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
 
     var data by mutableStateOf(repository.load()); private set
     var unlocked by mutableStateOf(!hasPin()); private set
-    var screen by mutableStateOf<Screen>(Screen.Dashboard)
+    var screen by mutableStateOf<Screen>(if (prefs.getBoolean("personalProfile", false)) Screen.PersonalDashboard else Screen.Dashboard)
     var message by mutableStateOf<String?>(null)
     var darkMode by mutableStateOf(prefs.getBoolean("darkMode", false)); private set
+    var profile by mutableStateOf(if (prefs.getBoolean("personalProfile", false)) Profile.PERSONAL else Profile.GOLD); private set
     var biometricEnabled by mutableStateOf(hasPin() && prefs.getBoolean("biometricEnabled", false)); private set
     var updateDownloadProgress by mutableStateOf<Int?>(null)
     val accountSync = AccountSync(application) { accountData, accountChanged ->
         data = accountData ?: repository.load()
-        if (accountChanged) screen = Screen.Dashboard
+        if (accountChanged) screen = if (profile == Profile.PERSONAL) Screen.PersonalDashboard else Screen.Dashboard
         val details = screen as? Screen.LoanDetails
         if (details != null && data.loans.none { it.id == details.id }) screen = Screen.Loans
+    }
+    val personal = PersonalProfile(application) { personalData ->
+        val details = screen as? Screen.PersonalDetails
+        if (details != null && personalData.loans.none { it.id == details.id }) screen = Screen.PersonalLoans
+    }
+
+    fun switchProfile() {
+        profile = if (profile == Profile.GOLD) Profile.PERSONAL else Profile.GOLD
+        prefs.edit().putBoolean("personalProfile", profile == Profile.PERSONAL).apply()
+        screen = if (profile == Profile.GOLD) Screen.Dashboard else Screen.PersonalDashboard
+    }
+
+    fun savePersonal(loan: PersonalLoan): Boolean {
+        val list = personal.data.loans.toMutableList()
+        val index = list.indexOfFirst { it.id == loan.id }
+        if (index >= 0) list[index] = loan else list.add(loan)
+        return runCatching { personal.save(PersonalData(list)) }.onFailure { message = "Could not save personal loan: ${it.localizedMessage}" }.isSuccess
+    }
+
+    fun deletePersonal(id: String) {
+        runCatching { personal.save(PersonalData(personal.data.loans.filterNot { it.id == id })) }
+            .onFailure { message = "Could not delete personal loan: ${it.localizedMessage}" }
     }
 
     fun saveLender(lender: Lender) {
@@ -57,8 +80,11 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportJson(): String = data.toJson().toString(2)
-    fun importJson(text: String) { update(appDataFromJson(text)); message = "Backup imported" }
+    fun exportJson(targetProfile: Profile = profile): String = if (targetProfile == Profile.PERSONAL) personal.exportEncrypted() else data.toJson().toString(2)
+    fun importJson(text: String, targetProfile: Profile = profile) {
+        if (targetProfile == Profile.PERSONAL) personal.importEncrypted(text) else update(appDataFromJson(text))
+        message = "Backup imported"
+    }
     fun importLocalIntoAccount() {
         if (accountSync.email == null || !accountSync.ready) return
         update(repository.load())
@@ -87,15 +113,17 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun update(newData: AppData) {
         try {
-            if (accountSync.email != null) accountSync.save(newData) else repository.save(newData)
+            if (accountSync.email != null && accountSync.syncEnabled) accountSync.save(newData) else repository.save(newData)
             data = newData
         } catch (failure: Exception) {
             message = "Could not save changes: ${failure.localizedMessage}"
         }
     }
-    override fun onCleared() { accountSync.close(); super.onCleared() }
+    override fun onCleared() { accountSync.close(); personal.close(); super.onCleared() }
     private fun hash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 }
+
+enum class Profile { GOLD, PERSONAL }
 
 sealed interface Screen {
     data object Dashboard : Screen
@@ -105,4 +133,9 @@ sealed interface Screen {
     data class LoanDetails(val id: String) : Screen
     data class EditLoan(val id: String? = null) : Screen
     data class EditLender(val id: String? = null) : Screen
+
+    data object PersonalDashboard : Screen
+    data object PersonalLoans : Screen
+    data class PersonalDetails(val id: String) : Screen
+    data class PersonalEdit(val id: String? = null, val foreclose: Boolean = false) : Screen
 }

@@ -15,10 +15,12 @@ import java.io.File
 
 /** One atomic, revision-checked workspace per UID. No credentials or device PINs are serialized. */
 class AccountSync(private val context: Context, private val onData: (AppData?, Boolean) -> Unit) {
+    private val profilePrefs = context.getSharedPreferences("profile-sync", Context.MODE_PRIVATE)
     private val app = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context)
     private val auth = app?.let { FirebaseAuth.getInstance(it) }
     private val db = app?.let { FirebaseFirestore.getInstance(it) }
     val configured: Boolean get() = app != null
+    var syncEnabled by mutableStateOf(profilePrefs.getBoolean("goldSync", true)); private set
     var email by mutableStateOf<String?>(null); private set
     var status by mutableStateOf(if (configured) "Local only · sign in to sync" else "Firebase is not configured in this build"); private set
     var busy by mutableStateOf(false); private set
@@ -66,6 +68,13 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
 
     fun signOut() { auth?.signOut() }
 
+    fun updateSyncEnabled(value: Boolean) {
+        if (syncEnabled == value) return
+        syncEnabled = value
+        profilePrefs.edit().putBoolean("goldSync", value).apply()
+        switchAccount(auth?.currentUser?.uid, auth?.currentUser?.email)
+    }
+
     private fun switchAccount(newUid: String?, newEmail: String?) {
         session++
         registration?.remove()
@@ -78,6 +87,12 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
         lastSyncedAt = null
         remote = null
         cacheReadable = true
+        if (!syncEnabled) {
+            state = SyncState()
+            status = "Gold-loan sync off on this device"
+            onData(null, true)
+            return
+        }
         if (newUid == null) {
             state = SyncState()
             status = "Local only · sign in to sync"
@@ -128,6 +143,7 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
     }
 
     fun save(data: AppData) {
+        check(syncEnabled) { "Gold-loan sync is off on this device" }
         val account = uid ?: error("Not signed in")
         check(cacheReadable) { "Account cache is unreadable; it has been preserved for recovery" }
         val next = state.copy(data = data, dirty = true)
@@ -138,6 +154,7 @@ class AccountSync(private val context: Context, private val onData: (AppData?, B
     }
 
     fun retry() {
+        if (!syncEnabled) return
         val account = uid ?: return
         if (!cacheReadable) return
         if (uploading) return

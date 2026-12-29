@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.biometric.BiometricManager
@@ -43,38 +47,67 @@ class MainActivity : FragmentActivity() {
             LoanerTheme(darkTheme = vm.darkMode) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val scope = rememberCoroutineScope()
+                    var pendingBackup by remember { mutableStateOf<String?>(null) }
+                    var pendingXlsx by remember { mutableStateOf<ByteArray?>(null) }
+                    var pendingImportProfile by remember { mutableStateOf<Profile?>(null) }
                     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                         uri?.let {
                             scope.launch {
-                                val backup = vm.exportJson()
                                 runCatching {
                                     withContext(Dispatchers.IO) {
                                         val stream = contentResolver.openOutputStream(it, "wt")
                                             ?: error("Could not open the selected backup file")
-                                        stream.bufferedWriter().use { writer -> writer.write(backup) }
+                                        stream.bufferedWriter().use { writer -> writer.write(pendingBackup ?: error("Backup is unavailable")) }
                                     }
                                 }.onSuccess { vm.message = "Backup exported successfully" }
                                     .onFailure { error -> vm.message = "Export failed: ${error.message}" }
+                                pendingBackup = null
+                            }
+                        }
+                    }
+                    val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+                        uri?.let {
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        contentResolver.openOutputStream(it, "wt")?.use { stream -> stream.write(pendingXlsx ?: error("Spreadsheet is unavailable")) }
+                                            ?: error("Could not open spreadsheet destination")
+                                    }
+                                }.onSuccess { vm.message = "Spreadsheet exported" }
+                                    .onFailure { error -> vm.message = "Spreadsheet export failed: ${error.message}" }
+                                pendingXlsx = null
                             }
                         }
                     }
                     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         uri?.let {
-                            runCatching { contentResolver.openInputStream(it)?.bufferedReader()?.use { reader -> vm.importJson(reader.readText()) } }
+                            runCatching { contentResolver.openInputStream(it)?.bufferedReader()?.use { reader -> vm.importJson(reader.readText(), pendingImportProfile ?: vm.profile) } }
                                 .onFailure { error -> vm.message = "Import failed: ${error.message}" }
+                            pendingImportProfile = null
                         }
                     }
                     Box {
                         LoanerApp(
                             vm = vm,
                             onExport = {
-                                val filename = "loaner-backup-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))}.json"
-                                runCatching { exportLauncher.launch(filename) }
+                                val prefix = if (vm.profile == Profile.PERSONAL) "loaner-personal-backup" else "loaner-backup"
+                                val filename = "$prefix-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))}.json"
+                                runCatching { pendingBackup = vm.exportJson(vm.profile); exportLauncher.launch(filename) }
                                     .onFailure { vm.message = "Could not open backup destination: ${it.message}" }
                             },
                             onImport = {
-                                runCatching { importLauncher.launch(arrayOf("application/json", "text/plain")) }
+                                runCatching {
+                                    if (vm.profile == Profile.PERSONAL && !vm.personal.unlocked) error("Unlock Personal Loans first")
+                                    pendingImportProfile = vm.profile
+                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                }
                                     .onFailure { vm.message = "Could not open backup picker: ${it.message}" }
+                            },
+                            onExportXlsx = { loans, columns, asOf ->
+                                runCatching {
+                                    pendingXlsx = PersonalXlsx.generate(loans, columns, asOf)
+                                    xlsxLauncher.launch("personal-loans-${java.time.LocalDate.now()}.xlsx")
+                                }.onFailure { vm.message = "Could not export spreadsheet: ${it.localizedMessage}" }
                             },
                             onCheckUpdates = {
                                 scope.launch {

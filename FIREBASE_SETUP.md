@@ -43,15 +43,30 @@ The Google Services plugin applies only when `app/google-services.json` exists. 
 - Conflicting edits stop uploads and show **Use cloud copy** or **Use this device's copy**. Both choices require confirmation. The discarded copy is retained in an account-specific local recovery file; **Restore last conflict recovery copy** restores it as the current dataset. Export the current dataset before restoring. Only the most recent recovery copy is retained.
 - JSON import and loan deletion synchronize as account dataset changes. PIN hashes, biometrics, passwords, and appearance settings are never included in the cloud payload or JSON exports.
 
+### Personal Loans in v4.0
+
+1. Open Personal Loans with the profile switch and enter a new key of at least eight characters, or the same key already used on another device. The app asks for it after each fresh launch.
+2. In Settings, sign in to your existing Firebase account and turn on **Sync personal loans on this device**. Leave that switch off on a gold-only device. You can turn gold sync off independently on a personal-only device.
+3. If this device already has local personal loans, choose **Import original local personal loans** to replace the account's personal dataset. The original local copy remains separate.
+4. On another device, sign in with the same Firebase account, enable personal sync, and unlock with the same personal key. Each profile shows its own status, last sync, and conflict choices.
+
+Personal backup exports are encrypted JSON. The selected-column XLSX export is an unencrypted spreadsheet intended for manual use. Neither export contains the PIN. The personal key is not stored or recoverable; keep it somewhere safe outside the app.
+
 ## Storage and security model
 
 Sync additionally requires explicit UID approval in `approvedUser()` in `firestore.rules`. Being signed in or owning a document path alone does not grant access. This allowlist controls Firestore access; it does not itself prevent Firebase Authentication sign-in or registration through other clients.
 
-Data is stored in `/users/{uid}/loaner/workspace` as a JSON string with a monotonic revision and server timestamp. One atomic document keeps lender references and renewal/closure history consistent. A transaction compares the previously read revision before replacing the document. This prevents silent whole-dataset overwrites across devices, at the cost of requiring conflict resolution even for edits to different loans.
+Gold data remains in `/users/{uid}/loaner/workspace`. Personal loans use `/users/{uid}/loaner/personalWorkspace`. Each has its own revision, cache, listener, conflict resolution, status, and per-device sync switch. Gold sync starts enabled to preserve existing behavior; personal sync starts disabled. Sign in once, then enable only the profiles that device should sync. A gold-only device does not read the personal document. Switching a profile's sync off returns its original local-only data without deleting its encrypted account cache.
+
+The personal payload is encrypted with a profile key entered on each device. Neither that key nor the app PIN is in Firestore. The personal local store, account cache, recovery copy, and exported backup are also encrypted. A new device needs the same profile key to decrypt its synced data. Gold sync and gold backups retain their existing storage and security behavior.
+
+Each document has a JSON string payload with a monotonic revision and server timestamp. A transaction compares the previously read revision before replacing a document. This prevents silent whole-dataset overwrites across devices, at the cost of requiring conflict resolution even for edits to different loans within one profile.
+
+**v4.0 rules update:** The checked-in `firestore.rules` now permits both document names for approved UIDs. Because its UID list is intentionally empty, copy your UID from your currently published rules into `approvedUser()` before deploying this file, or add the `personalWorkspace` path to the rules in Firebase Console. Never deploy the checked-in empty allowlist unchanged; it would block existing gold sync.
 
 The app limits the UTF-8 JSON payload to 800 KB, below Firestore's document limit. If exceeded, changes remain on the phone and an export/reduction is required before sync can continue. Large portfolios should migrate to record-level collections in a later schema.
 
-Rules require an authenticated matching UID, reject unexpected fields and invalid revision transitions, require a server timestamp, and deny document deletion. Firebase project administrators still have access through administrative tools. This is **not end-to-end encryption**. Local account caches are app-private JSON; the PIN is an app lock, not database encryption. Android automatic app backup is disabled for this build to avoid backing up account caches and Firebase sessions through that mechanism. Explicit JSON export remains available.
+Rules require an authenticated matching UID, reject unexpected fields and invalid revision transitions, require a server timestamp, and deny document deletion. Firebase project administrators can read gold-loan data through administrative tools; gold sync is **not end-to-end encrypted**. The personal-loan payload is encrypted before upload, so an administrator sees its ciphertext and metadata but not its loan details without the personal key. Gold account caches remain app-private JSON; personal caches are encrypted. The PIN is an app lock, not gold-database encryption. Android automatic app backup is disabled to avoid backing up account caches and Firebase sessions through that mechanism. Explicit profile-specific export remains available.
 
 ## Local verification
 

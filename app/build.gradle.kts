@@ -18,8 +18,8 @@ android {
         applicationId = "com.arulm.loaner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "3.1"
+        versionCode = 15
+        versionName = "4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -82,4 +82,5 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling:1.8.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

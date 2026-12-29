@@ -9,6 +9,7 @@ const productionRules = readFileSync('firestore.rules', 'utf8');
 const testRules = productionRules.replace(/request\.auth\.uid in \[[\s\S]*?\]/, "request.auth.uid in ['alice', 'bob']");
 const emptyRules = productionRules.replace(/request\.auth\.uid in \[[\s\S]*?\]/, 'request.auth.uid in []');
 const path = 'users/alice/loaner/workspace';
+const personalPath = 'users/alice/loaner/personalWorkspace';
 const payload = (revision = 1) => ({ payload: '{"formatVersion":1,"lenders":[],"loans":[]}', revision, updatedAt: serverTimestamp() });
 before(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-loaner', firestore: { rules: testRules } });
@@ -26,6 +27,7 @@ test('unapproved user cannot read, create, update or delete their own workspace'
   const db = env.authenticatedContext('mallory').firestore();
   await assertFails(getDoc(doc(db, ownPath)));
   await assertFails(setDoc(doc(db, ownPath), payload()));
+  await assertFails(setDoc(doc(db, 'users/mallory/loaner/personalWorkspace'), payload()));
   await env.withSecurityRulesDisabled(async context => { await setDoc(doc(context.firestore(), ownPath), payload()); });
   await assertFails(getDoc(doc(db, ownPath)));
   await assertFails(setDoc(doc(db, ownPath), payload(2)));
@@ -35,11 +37,14 @@ test('owner can create and read their own workspace', async () => {
   const db = env.authenticatedContext('alice').firestore();
   await assertSucceeds(setDoc(doc(db, path), payload()));
   await assertSucceeds(getDoc(doc(db, path)));
+  await assertSucceeds(setDoc(doc(db, personalPath), { ...payload(), payload: '{"vaultVersion":1,"ciphertext":"encrypted"}' }));
+  await assertSucceeds(getDoc(doc(db, personalPath)));
 });
 test('signed-out and other-account access is denied', async () => {
   for (const db of [env.unauthenticatedContext().firestore(), env.authenticatedContext('bob').firestore()]) {
     await assertFails(getDoc(doc(db, path)));
     await assertFails(setDoc(doc(db, path), payload()));
+    await assertFails(getDoc(doc(db, personalPath)));
   }
 });
 test('revision must start at one and advance exactly once', async () => {
@@ -58,4 +63,5 @@ test('extra fields, client timestamps, oversized data and deletion are denied', 
   await assertSucceeds(setDoc(doc(db, path), payload()));
   await assertFails(deleteDoc(doc(db, path)));
   await assertFails(setDoc(doc(db, 'users/alice/other/private'), payload()));
+  await assertFails(setDoc(doc(db, 'users/alice/loaner/unknownWorkspace'), payload()));
 });

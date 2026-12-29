@@ -43,6 +43,7 @@ fun LoanerApp(
     vm: LoanViewModel,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onExportXlsx: (List<PersonalLoan>, Set<String>, LocalDate) -> Unit,
     onCheckUpdates: () -> Unit,
     onExit: () -> Unit,
     biometricAvailable: Boolean,
@@ -54,12 +55,13 @@ fun LoanerApp(
     }
     var exitDialog by remember { mutableStateOf(false) }
     var loanPendingDeletionId by remember { mutableStateOf<String?>(null) }
-    val rootScreens = listOf(Screen.Dashboard, Screen.Loans, Screen.Lenders, Screen.Settings)
+    val rootScreens = listOf(Screen.Dashboard, Screen.Loans, Screen.Lenders, Screen.Settings, Screen.PersonalDashboard, Screen.PersonalLoans)
     val root = vm.screen in rootScreens
     fun navigateBack() {
         vm.screen = when (vm.screen) {
             is Screen.EditLender -> Screen.Lenders
             is Screen.LoanDetails, is Screen.EditLoan -> Screen.Loans
+            is Screen.PersonalDetails, is Screen.PersonalEdit -> Screen.PersonalLoans
             else -> vm.screen
         }
     }
@@ -74,9 +76,19 @@ fun LoanerApp(
                     if (!root) IconButton(onClick = ::navigateBack) { Icon(Icons.Default.ArrowBack, "Back") }
                 },
                 actions = {
+                    if (root) TextButton(onClick = { vm.switchProfile() }) {
+                        Icon(Icons.Default.SwapHoriz, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (vm.profile == Profile.GOLD) "Gold" else "Personal")
+                    }
                     (vm.screen as? Screen.LoanDetails)?.let { details ->
                         IconButton(onClick = { loanPendingDeletionId = details.id }) {
                             Icon(Icons.Default.DeleteForever, "Delete loan", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    (vm.screen as? Screen.PersonalDetails)?.let { details ->
+                        IconButton(onClick = { loanPendingDeletionId = details.id }) {
+                            Icon(Icons.Default.DeleteForever, "Delete personal loan", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 },
@@ -84,9 +96,14 @@ fun LoanerApp(
         },
         bottomBar = {
             if (root) NavigationBar {
-                NavItem("Dashboard", Icons.Default.Home, vm.screen == Screen.Dashboard) { vm.screen = Screen.Dashboard }
-                NavItem("Loans", Icons.Default.AccountBalance, vm.screen == Screen.Loans) { vm.screen = Screen.Loans }
-                NavItem("Lenders", Icons.Default.Store, vm.screen == Screen.Lenders) { vm.screen = Screen.Lenders }
+                if (vm.profile == Profile.GOLD) {
+                    NavItem("Dashboard", Icons.Default.Home, vm.screen == Screen.Dashboard) { vm.screen = Screen.Dashboard }
+                    NavItem("Loans", Icons.Default.AccountBalance, vm.screen == Screen.Loans) { vm.screen = Screen.Loans }
+                    NavItem("Lenders", Icons.Default.Store, vm.screen == Screen.Lenders) { vm.screen = Screen.Lenders }
+                } else {
+                    NavItem("Dashboard", Icons.Default.Home, vm.screen == Screen.PersonalDashboard) { vm.screen = Screen.PersonalDashboard }
+                    NavItem("Loans", Icons.Default.Payments, vm.screen == Screen.PersonalLoans) { vm.screen = Screen.PersonalLoans }
+                }
                 NavItem("Settings", Icons.Default.Settings, vm.screen == Screen.Settings) { vm.screen = Screen.Settings }
             }
         },
@@ -97,7 +114,9 @@ fun LoanerApp(
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (val screen = vm.screen) {
+            if (vm.profile == Profile.PERSONAL && !vm.personal.unlocked && vm.screen != Screen.Settings) {
+                PersonalGate(vm)
+            } else when (val screen = vm.screen) {
                 Screen.Dashboard -> DashboardScreen(vm)
                 Screen.Loans -> LoanListScreen(vm)
                 Screen.Lenders -> LenderListScreen(vm)
@@ -105,6 +124,10 @@ fun LoanerApp(
                 is Screen.LoanDetails -> LoanDetailsScreen(vm, screen.id)
                 is Screen.EditLoan -> LoanFormScreen(vm, screen.id)
                 is Screen.EditLender -> LenderFormScreen(vm, screen.id)
+                Screen.PersonalDashboard -> PersonalDashboardScreen(vm)
+                Screen.PersonalLoans -> PersonalLoansScreen(vm, onExportXlsx)
+                is Screen.PersonalDetails -> PersonalDetailsScreen(vm, screen.id)
+                is Screen.PersonalEdit -> PersonalEditScreen(vm, screen.id, screen.foreclose)
             }
         }
     }
@@ -116,15 +139,21 @@ fun LoanerApp(
         dismissButton = { TextButton(onClick = { exitDialog = false }) { Text("Cancel") } },
     )
     loanPendingDeletionId?.let { loanId ->
-        vm.data.loans.firstOrNull { it.id == loanId }?.let { loan ->
+        val personalLoan = if (vm.screen is Screen.PersonalDetails) vm.personal.data.loans.firstOrNull { it.id == loanId } else null
+        val goldLoan = if (personalLoan == null) vm.data.loans.firstOrNull { it.id == loanId } else null
+        if (personalLoan != null || goldLoan != null) {
             AlertDialog(
                 onDismissRequest = { loanPendingDeletionId = null },
                 icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
                 title = { Text("Delete this loan?") },
-                text = { Text("${loan.holderName} • Loan #${loan.loanNumber}\n\nThis permanently deletes the loan and its complete renewal and repayment history. This cannot be undone.") },
+                text = { Text(if (personalLoan != null) "${personalLoan.name}\n\nThis permanently deletes this personal loan. This cannot be undone." else "${goldLoan!!.holderName} • Loan #${goldLoan.loanNumber}\n\nThis permanently deletes the loan and its complete renewal and repayment history. This cannot be undone.") },
                 confirmButton = {
                     TextButton(
-                        onClick = { vm.deleteLoan(loan.id); loanPendingDeletionId = null; vm.screen = Screen.Loans },
+                        onClick = {
+                            if (personalLoan != null) { vm.deletePersonal(personalLoan.id); vm.screen = Screen.PersonalLoans }
+                            else { vm.deleteLoan(goldLoan!!.id); vm.screen = Screen.Loans }
+                            loanPendingDeletionId = null
+                        },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Delete permanently") }
                 },
@@ -142,6 +171,10 @@ private fun screenTitle(screen: Screen) = when (screen) {
     is Screen.LoanDetails -> "Loan details"
     is Screen.EditLoan -> if (screen.id == null) "New loan" else "Edit loan"
     is Screen.EditLender -> if (screen.id == null) "New lender" else "Edit lender"
+    Screen.PersonalDashboard -> "Personal loans"
+    Screen.PersonalLoans -> "Personal loans"
+    is Screen.PersonalDetails -> "Personal loan details"
+    is Screen.PersonalEdit -> if (screen.id == null) "New personal loan" else "Edit personal loan"
 }
 
 @Composable private fun RowScope.NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
@@ -571,6 +604,7 @@ private fun SettingsScreen(
     var pinDialog by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { AccountPanel(vm) }
+        item { PersonalSyncPanel(vm) }
         item { Text("Appearance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { SettingsCard(if (vm.darkMode) Icons.Default.DarkMode else Icons.Default.LightMode, if (vm.darkMode) "Dark mode" else "Light mode", "Tap to switch the app theme") { vm.updateDarkMode(!vm.darkMode) } }
         item { Text("Security", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
@@ -590,8 +624,8 @@ private fun SettingsScreen(
         }
         item { Text("Data", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { AccountDataTools(vm) }
-        item { SettingsCard(Icons.Default.Upload, "Export backup", "Save lenders, loans, closures, and renewals as JSON") { onExport() } }
-        item { SettingsCard(Icons.Default.Download, "Import backup", "Replace current data from a Loaner JSON backup") { onImport() } }
+        item { SettingsCard(Icons.Default.Upload, "Export backup", if (vm.profile == Profile.GOLD) "Save gold-loan data as JSON" else "Save encrypted personal-loan data") { onExport() } }
+        item { SettingsCard(Icons.Default.Download, "Import backup", if (vm.profile == Profile.GOLD) "Replace gold-loan data from backup" else "Replace personal-loan data from encrypted backup") { onImport() } }
         item { Text("About", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { SettingsCard(Icons.Default.SystemUpdate, "Check for updates", "Download and install newer APKs from GitHub Releases") { onCheckUpdates() } }
         vm.updateDownloadProgress?.let { progress ->
