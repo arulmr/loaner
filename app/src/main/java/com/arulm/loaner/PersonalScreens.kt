@@ -65,6 +65,7 @@ fun PersonalGate(vm: LoanViewModel) {
 @Composable
 fun PersonalDashboardScreen(vm: LoanViewModel) {
     var asOf by remember { mutableStateOf(LocalDate.now()) }
+    val today = LocalDate.now()
     val active = vm.personal.data.loans.filter { it.active && !it.closed }
     val inactive = vm.personal.data.loans.filter { !it.active && !it.closed }
     val closed = vm.personal.data.loans.filter { it.closed }
@@ -95,7 +96,7 @@ fun PersonalDashboardScreen(vm: LoanViewModel) {
             "Active loans" to active.size.toString(), "Total principal" to rupees(principal),
             "Principal left" to rupees(figures.sumOf { it.outstandingPrincipal }),
             "Total interest" to rupees(interest), "Interest left" to rupees(figures.sumOf { it.remainingInterest }),
-            "Upcoming EMI total" to rupees(figures.sumOf { it.emi }),
+            "Upcoming EMI total" to rupees(active.sumOf { PersonalCalculator.upcomingEmi(it, today)?.payment ?: 0.0 }),
         )) }
         item { PersonalStatsCard("Repayment picture", listOf(
             "Received" to rupees(received), "Repaying" to rupees(repaying), "Extra" to rupees(repaying - received),
@@ -104,16 +105,16 @@ fun PersonalDashboardScreen(vm: LoanViewModel) {
         )) }
         item { Text("Active loans (${active.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (active.isEmpty()) item { Text("No active personal loans yet.") }
-        items(active.sortedBy { PersonalCalculator.figures(it, asOf).nextEmiDate ?: LocalDate.MAX }, key = { it.id }) { loan ->
-            PersonalLoanCard(loan, asOf) { vm.screen = Screen.PersonalDetails(loan.id) }
+        items(active.sortedBy { PersonalCalculator.upcomingEmi(it, today)?.date ?: LocalDate.MAX }, key = { it.id }) { loan ->
+            PersonalLoanCard(loan, asOf, today) { vm.screen = Screen.PersonalDetails(loan.id) }
         }
         item { TextButton(onClick = { showInactive = !showInactive }) { Text("${if (showInactive) "Hide" else "Show"} inactive loans (${inactive.size})") } }
         if (showInactive) items(inactive, key = { "inactive-${it.id}" }) { loan ->
-            PersonalLoanCard(loan, asOf) { vm.screen = Screen.PersonalDetails(loan.id) }
+            PersonalLoanCard(loan, asOf, today) { vm.screen = Screen.PersonalDetails(loan.id) }
         }
         item { TextButton(onClick = { showClosed = !showClosed }) { Text("${if (showClosed) "Hide" else "Show"} closed loans (${closed.size})") } }
         if (showClosed) items(closed, key = { "closed-${it.id}" }) { loan ->
-            PersonalLoanCard(loan, asOf) { vm.screen = Screen.PersonalDetails(loan.id) }
+            PersonalLoanCard(loan, asOf, today) { vm.screen = Screen.PersonalDetails(loan.id) }
         }
         item { TextButton(onClick = { vm.screen = Screen.PersonalLoans }) { Text("View and sort all personal loans") } }
     }
@@ -138,6 +139,7 @@ fun PersonalLoansScreen(vm: LoanViewModel, onExportXlsx: (List<PersonalLoan>, Se
     var category by remember { mutableStateOf("Active") }
     var sort by remember { mutableStateOf("Name") }
     var asOf by remember { mutableStateOf(LocalDate.now()) }
+    val today = LocalDate.now()
     var exportDialog by remember { mutableStateOf(false) }
     val active = vm.personal.data.loans.filter { it.active && !it.closed }
     val selected = remember(vm.personal.data.loans) { mutableStateListOf<String>().apply { addAll(active.map { it.id }) } }
@@ -149,7 +151,7 @@ fun PersonalLoansScreen(vm: LoanViewModel, onExportXlsx: (List<PersonalLoan>, Se
     val loans = when (sort) {
         "Interest" -> source.sortedByDescending { PersonalCalculator.figures(it, asOf).totalInterest }
         "Principal" -> source.sortedByDescending { it.amount }
-        "EMI" -> source.sortedByDescending { PersonalCalculator.figures(it, asOf).emi }
+        "EMI" -> source.sortedByDescending { PersonalCalculator.upcomingEmi(it, today)?.payment ?: 0.0 }
         else -> source.sortedBy { it.name.lowercase() }
     }
     Box(Modifier.fillMaxSize()) {
@@ -172,7 +174,7 @@ fun PersonalLoansScreen(vm: LoanViewModel, onExportXlsx: (List<PersonalLoan>, Se
             items(loans, key = { it.id }) { loan ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (category == "Active") Checkbox(loan.id in selected, { if (it) selected.add(loan.id) else selected.remove(loan.id) })
-                    Box(Modifier.weight(1f)) { PersonalLoanCard(loan, asOf) { vm.screen = Screen.PersonalDetails(loan.id) } }
+                    Box(Modifier.weight(1f)) { PersonalLoanCard(loan, asOf, today) { vm.screen = Screen.PersonalDetails(loan.id) } }
                 }
             }
         }
@@ -193,8 +195,9 @@ fun PersonalLoansScreen(vm: LoanViewModel, onExportXlsx: (List<PersonalLoan>, Se
     }
 }
 
-@Composable private fun PersonalLoanCard(loan: PersonalLoan, asOf: LocalDate, onClick: () -> Unit) {
+@Composable private fun PersonalLoanCard(loan: PersonalLoan, asOf: LocalDate, today: LocalDate, onClick: () -> Unit) {
     val f = PersonalCalculator.figures(loan, asOf)
+    val upcoming = PersonalCalculator.upcomingEmi(loan, today)
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,9 +205,9 @@ fun PersonalLoansScreen(vm: LoanViewModel, onExportXlsx: (List<PersonalLoan>, Se
             Text(loan.lender, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             Text("Received ${rupees(f.received)}  ·  Repaying ${rupees(f.repaying)}")
-            Text("Extra ${rupees(f.extra)}  ·  Upcoming EMI ${rupees(f.emi)}")
+            Text("Extra ${rupees(f.extra)}  ·  Upcoming EMI ${rupees(upcoming?.payment ?: 0.0)}")
             Text("Principal left ${rupees(f.outstandingPrincipal)}  ·  Interest left ${rupees(f.remainingInterest)}")
-            Text(if (loan.closed) "Closed ${loan.foreclosureDate?.let(::day) ?: ""}" else "${f.installmentsPaid}/${loan.tenureMonths} EMIs · Next ${f.nextEmiDate?.let(::day) ?: "Complete"}",
+            Text(if (loan.closed) "Closed ${loan.foreclosureDate?.let(::day) ?: ""}" else "${f.installmentsPaid}/${loan.tenureMonths} EMIs · Next ${upcoming?.let { "#${it.number} · ${day(it.date)}" } ?: "Complete"}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -291,6 +294,7 @@ fun PersonalEditScreen(vm: LoanViewModel, id: String?, foreclose: Boolean) {
 fun PersonalDetailsScreen(vm: LoanViewModel, id: String) {
     val loan = vm.personal.data.loans.firstOrNull { it.id == id } ?: return
     val figures = PersonalCalculator.figures(loan)
+    val upcoming = PersonalCalculator.upcomingEmi(loan)
     val schedule = remember(loan) { PersonalCalculator.schedule(loan) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(loan.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(loan.lender) }
@@ -304,12 +308,12 @@ fun PersonalDetailsScreen(vm: LoanViewModel, id: String) {
             "Last scheduled EMI" to day(figures.lastEmiDate),
         )) }
         item { PersonalStatsCard("Repayment", listOf(
-            "Upcoming EMI" to rupees(figures.emi), "Full-term interest" to rupees(figures.totalInterest),
+            "Upcoming EMI" to rupees(upcoming?.payment ?: 0.0), "Full-term interest" to rupees(figures.totalInterest),
             "Interest paid" to rupees(figures.interestPaid), "Interest left" to rupees(figures.remainingInterest),
             "Principal paid" to rupees(figures.principalPaid), "Principal left" to rupees(figures.outstandingPrincipal),
             "Repaying" to rupees(figures.repaying), "Extra" to rupees(figures.extra),
             "EMIs paid" to "${figures.installmentsPaid}/${loan.tenureMonths}",
-            "Next EMI" to (figures.nextEmiDate?.let(::day) ?: "None"),
+            "Next EMI" to (upcoming?.let { "#${it.number} · ${day(it.date)}" } ?: "None"),
         )) }
         if (loan.closed) item { PersonalStatsCard("Foreclosure", listOf(
             "Date" to (loan.foreclosureDate?.let(::day) ?: "Not entered"),

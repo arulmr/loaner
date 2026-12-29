@@ -82,6 +82,10 @@ data class PersonalFigures(
 object PersonalCalculator {
     private const val GST_RATE = 0.18
 
+    /** The payment due next, taken directly from the same schedule shown in loan details. */
+    fun upcomingEmi(loan: PersonalLoan, today: LocalDate = LocalDate.now()): EmiRow? =
+        if (loan.closed) null else schedule(loan).firstOrNull { !it.date.isBefore(today) }
+
     fun schedule(loan: PersonalLoan): List<EmiRow> {
         require(loan.amount > 0 && loan.tenureMonths in 1..600 && loan.annualRate >= 0)
         val rate = loan.annualRate / 1200.0

@@ -19,7 +19,7 @@ object PersonalXlsx {
             val figures = PersonalCalculator.figures(loan, asOf)
             keys.map { key -> when (key) {
                 "name" -> loan.name; "lender" -> loan.lender; "principal" -> loan.amount
-                "outstanding" -> figures.outstandingPrincipal; "emi" -> figures.emi
+                "outstanding" -> figures.outstandingPrincipal; "emi" -> PersonalCalculator.upcomingEmi(loan)?.payment ?: 0.0
                 "tenure" -> loan.tenureMonths; else -> figures.remainingInstallments
             } }
         }

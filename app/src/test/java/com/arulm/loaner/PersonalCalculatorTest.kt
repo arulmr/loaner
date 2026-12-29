@@ -63,6 +63,28 @@ class PersonalCalculatorTest {
         assertEquals(0.0, PersonalCalculator.figures(taxed.copy(closed = true, foreclosureDate = schedule.first().date), schedule[1].date).emi, 0.001)
     }
 
+    @Test fun upcomingEmiComesFromNextDatedScheduleRow() {
+        val taxed = loan.copy(gstOnInterest = true)
+        val rows = PersonalCalculator.schedule(taxed)
+        val today = rows[5].date.minusDays(1)
+        val upcoming = PersonalCalculator.upcomingEmi(taxed, today)
+        assertEquals(rows[5], upcoming)
+        assertTrue(upcoming!!.payment < rows.first().payment)
+        assertEquals(rows[5], PersonalCalculator.upcomingEmi(taxed, rows[5].date))
+        assertEquals(rows[6], PersonalCalculator.upcomingEmi(taxed, rows[5].date.plusDays(1)))
+        assertEquals(null, PersonalCalculator.upcomingEmi(taxed, rows.last().date.plusDays(1)))
+        assertEquals(null, PersonalCalculator.upcomingEmi(taxed.copy(closed = true), today))
+    }
+
+    @Test fun upcomingEmiIgnoresHistoricalOutstandingDate() {
+        val taxed = loan.copy(gstOnInterest = true)
+        val rows = PersonalCalculator.schedule(taxed)
+        val historical = PersonalCalculator.figures(taxed, rows.first().date.minusDays(1))
+        val upcoming = PersonalCalculator.upcomingEmi(taxed, rows[5].date.minusDays(1))
+        assertEquals(rows.first().payment, historical.emi, 0.001)
+        assertEquals(rows[5].payment, upcoming!!.payment, 0.001)
+    }
+
     @Test fun existingLendersSuggestMatchesWithoutDuplicates() {
         val loans = listOf(loan.copy(lender = "HDFC Bank"), loan.copy(lender = "hdfc bank"), loan.copy(lender = "ICICI Bank"))
         assertEquals(listOf("HDFC Bank"), personalLenderSuggestions(loans, "hdf"))
