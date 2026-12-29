@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -38,6 +39,7 @@ private fun day(value: LocalDate) = value.format(personalDate)
 @Composable
 fun PersonalGate(vm: LoanViewModel) {
     var passphrase by remember { mutableStateOf("") }
+    var keyVisible by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
         Spacer(Modifier.height(16.dp))
@@ -45,7 +47,11 @@ fun PersonalGate(vm: LoanViewModel) {
         Text("Use the same personal-loan key on every device. A new profile requires at least 8 characters.", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Personal-loan key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { IconButton(onClick = { keyVisible = !keyVisible }) {
+                Icon(if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (keyVisible) "Hide key" else "Show key")
+            } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (vm.personal.unlock(passphrase)) passphrase = "" }),
             singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -89,7 +95,7 @@ fun PersonalDashboardScreen(vm: LoanViewModel) {
             "Active loans" to active.size.toString(), "Total principal" to rupees(principal),
             "Principal left" to rupees(figures.sumOf { it.outstandingPrincipal }),
             "Total interest" to rupees(interest), "Interest left" to rupees(figures.sumOf { it.remainingInterest }),
-            "Monthly EMI" to rupees(figures.sumOf { it.emi }),
+            "Upcoming EMI total" to rupees(figures.sumOf { it.emi }),
         )) }
         item { PersonalStatsCard("Repayment picture", listOf(
             "Received" to rupees(received), "Repaying" to rupees(repaying), "Extra" to rupees(repaying - received),
@@ -196,7 +202,7 @@ fun PersonalLoansScreen(vm: LoanViewModel, onExportXlsx: (List<PersonalLoan>, Se
             Text(loan.lender, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             Text("Received ${rupees(f.received)}  ·  Repaying ${rupees(f.repaying)}")
-            Text("Extra ${rupees(f.extra)}  ·  EMI ${rupees(f.emi)}")
+            Text("Extra ${rupees(f.extra)}  ·  Upcoming EMI ${rupees(f.emi)}")
             Text("Principal left ${rupees(f.outstandingPrincipal)}  ·  Interest left ${rupees(f.remainingInterest)}")
             Text(if (loan.closed) "Closed ${loan.foreclosureDate?.let(::day) ?: ""}" else "${f.installmentsPaid}/${loan.tenureMonths} EMIs · Next ${f.nextEmiDate?.let(::day) ?: "Complete"}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -226,7 +232,14 @@ fun PersonalEditScreen(vm: LoanViewModel, id: String?, foreclose: Boolean) {
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Loan identity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         item { PersonalText("Loan name", name) { name = it } }
-        item { PersonalText("Bank or NBFC", lender) { lender = it } }
+        item {
+            Column {
+                PersonalText("Bank or NBFC", lender) { lender = it }
+                personalLenderSuggestions(vm.personal.data.loans, lender).forEach { suggestion ->
+                    TextButton(onClick = { lender = suggestion }) { Text(suggestion) }
+                }
+            }
+        }
         item { Text("Amounts and fees", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         item { PersonalNumber("Loan amount (₹)", amount) { amount = it } }
         item { PersonalNumber("Processing fee (₹)", fee) { fee = it } }
@@ -291,7 +304,7 @@ fun PersonalDetailsScreen(vm: LoanViewModel, id: String) {
             "Last scheduled EMI" to day(figures.lastEmiDate),
         )) }
         item { PersonalStatsCard("Repayment", listOf(
-            "EMI" to rupees(figures.emi), "Full-term interest" to rupees(figures.totalInterest),
+            "Upcoming EMI" to rupees(figures.emi), "Full-term interest" to rupees(figures.totalInterest),
             "Interest paid" to rupees(figures.interestPaid), "Interest left" to rupees(figures.remainingInterest),
             "Principal paid" to rupees(figures.principalPaid), "Principal left" to rupees(figures.outstandingPrincipal),
             "Repaying" to rupees(figures.repaying), "Extra" to rupees(figures.extra),

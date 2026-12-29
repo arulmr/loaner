@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import java.time.format.DateTimeFormatter
 
@@ -75,6 +78,7 @@ private fun SignInDialog(vm: LoanViewModel, dismiss: () -> Unit) {
     val sync = vm.accountSync
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var validation by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(sync.email) { if (sync.email != null) dismiss() }
     AlertDialog(
@@ -83,7 +87,14 @@ private fun SignInDialog(vm: LoanViewModel, dismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(email, { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true, enabled = !sync.busy, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(password, { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true, enabled = !sync.busy, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(password, { password = it }, label = { Text("Password") },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password")
+                    } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true,
+                    enabled = !sync.busy, modifier = Modifier.fillMaxWidth())
                 Text(validation ?: sync.status, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { if (email.isBlank()) validation = "Enter your email first" else { validation = null; sync.resetPassword(email) } }, enabled = !sync.busy) { Text("Reset password") }
             }

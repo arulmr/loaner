@@ -51,6 +51,24 @@ class PersonalCalculatorTest {
         assertTrue(included.totalInterest > PersonalCalculator.figures(loan).totalInterest)
     }
 
+    @Test fun gstLoanUsesUpcomingEmiForFiguresAndTotals() {
+        val taxed = loan.copy(gstOnInterest = true)
+        val schedule = PersonalCalculator.schedule(taxed)
+        val beforeFirst = PersonalCalculator.figures(taxed, schedule.first().date.minusDays(1))
+        val afterFirst = PersonalCalculator.figures(taxed, schedule.first().date)
+        assertEquals(schedule.first().payment, beforeFirst.emi, 0.001)
+        assertEquals(schedule[1].payment, afterFirst.emi, 0.001)
+        assertTrue(afterFirst.emi < beforeFirst.emi)
+        assertEquals(0.0, PersonalCalculator.figures(taxed, schedule.last().date).emi, 0.001)
+        assertEquals(0.0, PersonalCalculator.figures(taxed.copy(closed = true, foreclosureDate = schedule.first().date), schedule[1].date).emi, 0.001)
+    }
+
+    @Test fun existingLendersSuggestMatchesWithoutDuplicates() {
+        val loans = listOf(loan.copy(lender = "HDFC Bank"), loan.copy(lender = "hdfc bank"), loan.copy(lender = "ICICI Bank"))
+        assertEquals(listOf("HDFC Bank"), personalLenderSuggestions(loans, "hdf"))
+        assertTrue(personalLenderSuggestions(loans, "HDFC Bank").isEmpty())
+    }
+
     @Test fun personalBackupIsEncryptedAndCannotBeReadAsGold() {
         val original = PersonalData(listOf(loan)).toJson().toString()
         val encrypted = PersonalVault.encrypt(original, "example-key-123")

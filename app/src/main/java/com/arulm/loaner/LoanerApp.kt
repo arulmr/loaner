@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -676,6 +677,7 @@ private fun SettingsScreen(
 
 @Composable private fun PinGate(vm: LoanViewModel, biometricAvailable: Boolean, onBiometricAuth: (() -> Unit) -> Unit, onExit: () -> Unit) {
     var pin by remember { mutableStateOf("") }
+    var pinVisible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var exitDialog by remember { mutableStateOf(false) }
     BackHandler { exitDialog = true }
@@ -693,7 +695,14 @@ private fun SettingsScreen(
             TextButton(onClick = { onBiometricAuth { vm.unlockWithBiometric() } }) { Icon(Icons.Default.Fingerprint, null); Spacer(Modifier.width(6.dp)); Text("Unlock with biometric") }
         }
         Spacer(Modifier.height(18.dp))
-        Text("●".repeat(pin.length) + "○".repeat(4 - pin.length), style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (pinVisible) pin.padEnd(4, '○') else "●".repeat(pin.length) + "○".repeat(4 - pin.length),
+                style = MaterialTheme.typography.headlineMedium)
+            IconButton(onClick = { pinVisible = !pinVisible }) {
+                Icon(if (pinVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (pinVisible) "Hide PIN" else "Show PIN")
+            }
+        }
         Spacer(Modifier.height(18.dp))
         (listOf("1", "2", "3", "4", "5", "6", "7", "8", "9") + "" + "0" + "⌫").chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -713,9 +722,17 @@ private fun SettingsScreen(
     )
 }
 
-@Composable private fun PinField(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
-    value, onChange, label = { Text(label) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth(),
-)
+@Composable private fun PinField(label: String, value: String, onChange: (String) -> Unit) {
+    var pinVisible by remember { mutableStateOf(false) }
+    OutlinedTextField(value, onChange, label = { Text(label) },
+        visualTransformation = if (pinVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = { IconButton(onClick = { pinVisible = !pinVisible }) {
+            Icon(if (pinVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                contentDescription = if (pinVisible) "Hide $label" else "Show $label")
+        } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+}
 
 @Composable private fun NumberField(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
     value, { onChange(it.filter { c -> c.isDigit() || c == '.' }) }, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth(),

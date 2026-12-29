@@ -113,7 +113,8 @@ object PersonalCalculator {
         val principalPaid = if (actuallyClosed) loan.amount else paid.sumOf { it.principal }
         val interestPaid = paid.sumOf { it.interest + it.gst }
         return PersonalFigures(
-            emi = rows.first().payment, received = received, scheduledRepayment = scheduled,
+            emi = if (actuallyClosed) 0.0 else rows.getOrNull(paid.size)?.payment ?: 0.0,
+            received = received, scheduledRepayment = scheduled,
             repaying = repaying, extra = repaying - received, totalInterest = totalInterest,
             interestPaid = interestPaid, principalPaid = principalPaid,
             outstandingPrincipal = if (actuallyClosed) 0.0 else (loan.amount - principalPaid).coerceAtLeast(0.0),
@@ -123,4 +124,12 @@ object PersonalCalculator {
             lastEmiDate = rows.last().date,
         )
     }
+}
+
+fun personalLenderSuggestions(loans: List<PersonalLoan>, query: String): List<String> {
+    val typed = query.trim()
+    if (typed.isEmpty()) return emptyList()
+    return loans.map { it.lender.trim() }.filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }.filter { it.contains(typed, ignoreCase = true) && !it.equals(typed, ignoreCase = true) }
+        .sortedWith(String.CASE_INSENSITIVE_ORDER).take(5)
 }
