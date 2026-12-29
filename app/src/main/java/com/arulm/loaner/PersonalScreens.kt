@@ -5,11 +5,14 @@ package com.arulm.loaner
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -34,14 +38,17 @@ private fun day(value: LocalDate) = value.format(personalDate)
 @Composable
 fun PersonalGate(vm: LoanViewModel) {
     var passphrase by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
         Spacer(Modifier.height(16.dp))
         Text("Unlock Personal Loans", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Use the same personal-loan key on every device. A new profile requires at least 8 characters.", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Personal-loan key") },
-            visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (vm.personal.unlock(passphrase)) passphrase = "" }),
+            singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         Text(vm.personal.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
@@ -216,7 +223,7 @@ fun PersonalEditScreen(vm: LoanViewModel, id: String?, foreclose: Boolean) {
     var foreclosureAmount by remember(id) { mutableStateOf(old?.foreclosureAmount?.toString() ?: "") }
     var foreclosureDate by remember(id) { mutableStateOf(old?.foreclosureDate ?: LocalDate.now()) }
     var error by remember { mutableStateOf<String?>(null) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Loan identity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         item { PersonalText("Loan name", name) { name = it } }
         item { PersonalText("Bank or NBFC", lender) { lender = it } }

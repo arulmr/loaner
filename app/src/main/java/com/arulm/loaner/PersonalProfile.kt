@@ -9,6 +9,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import org.json.JSONObject
@@ -103,7 +104,6 @@ class PersonalProfile(private val context: Context, private val onDataChanged: (
             data = newData
             status = "Saved on this device"
         } else {
-            check(ready || accountFile(account).exists()) { "Connect once before saving this account's personal loans" }
             val next = state.copy(data = newData, dirty = true)
             persist(account, next, passphrase)
             state = next; data = newData
@@ -166,7 +166,13 @@ class PersonalProfile(private val context: Context, private val onDataChanged: (
         val started = ++session
         registration = document(account).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, failure ->
             if (uid != account || session != started || !syncEnabled || key == null) return@addSnapshotListener
-            if (failure != null) { ready = false; status = "Personal sync unavailable: ${failure.localizedMessage}"; return@addSnapshotListener }
+            if (failure != null) {
+                ready = false
+                status = if ((failure as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
+                    "Personal sync denied by Firestore rules. Allow your UID for personalWorkspace."
+                else "Personal sync unavailable: ${failure.localizedMessage}"
+                return@addSnapshotListener
+            }
             if (snapshot == null) return@addSnapshotListener
             if (snapshot.metadata.isFromCache) {
                 ready = false

@@ -454,7 +454,7 @@ private fun LoanFormScreen(vm: LoanViewModel, id: String?) {
     var error by remember { mutableStateOf<String?>(null) }
     val lenders = vm.data.lenders.filter { (it.active && it.type == type) || it.id == existing?.lenderId }
     val holders = vm.data.loans.map { it.holderName }.distinct().filter { it.contains(holder, true) && !it.equals(holder, true) }.take(5)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("1. Choose lender type", fontWeight = FontWeight.Bold); DropdownField("Lender type", type, LenderType.entries, { it.label }) { type = it; lenderId = null } }
         item { RequiredNullableDropdown("Lender", lenderId, lenders.map { it.id }, { key -> lenders.firstOrNull { it.id == key }?.name ?: "Select" }) { lenderId = it } }
         item {
@@ -627,7 +627,6 @@ private fun SettingsScreen(
         item { SettingsCard(Icons.Default.Upload, "Export backup", if (vm.profile == Profile.GOLD) "Save gold-loan data as JSON" else "Save encrypted personal-loan data") { onExport() } }
         item { SettingsCard(Icons.Default.Download, "Import backup", if (vm.profile == Profile.GOLD) "Replace gold-loan data from backup" else "Replace personal-loan data from encrypted backup") { onImport() } }
         item { Text("About", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        item { SettingsCard(Icons.Default.SystemUpdate, "Check for updates", "Download and install newer APKs from GitHub Releases") { onCheckUpdates() } }
         vm.updateDownloadProgress?.let { progress ->
             item {
                 Card(Modifier.fillMaxWidth()) {
@@ -641,6 +640,7 @@ private fun SettingsScreen(
                 }
             }
         }
+        item { SettingsCard(Icons.Default.SystemUpdate, "Check for updates", "Download and install newer APKs from GitHub Releases") { onCheckUpdates() } }
         item { Text("Loaner version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (pinDialog) PinSettingsDialog(vm) { pinDialog = false }
